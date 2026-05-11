@@ -1,0 +1,10 @@
+{
+  "name": "snaps-publish-preview-poc",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Controlled PoC mirroring MetaMask/snaps publish-preview.yml for HackerOne report.",
+  "scripts": {
+    "build": "echo 'PR-controlled build step ran on commit '$(git rev-parse --short HEAD)",
+    "publish-previews": "node ./scripts/publish-previews.js"
+  }
+}

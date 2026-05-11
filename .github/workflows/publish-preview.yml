@@ -1,0 +1,68 @@
+name: Publish a preview build
+
+# PoC mirror of MetaMask/snaps .github/workflows/publish-preview.yml @ main
+# https://raw.githubusercontent.com/MetaMask/snaps/main/.github/workflows/publish-preview.yml
+#
+# The gate logic (jobs, ifs, trigger) is byte-identical to upstream.
+# Only the MetaMask-specific script calls (yarn prepare-preview-builds, yarn build,
+# yarn publish-previews) are replaced with equivalents in this repo so we can
+# observe whether the secret is reachable inside the publish step.
+
+on:
+  issue_comment:
+    types: created
+
+jobs:
+  is-fork-pull-request:
+    name: Determine whether this issue comment was on a pull request from a fork
+    if: ${{ github.event.issue.pull_request && startsWith(github.event.comment.body, '@metamaskbot publish-preview') }}
+    runs-on: ubuntu-latest
+    outputs:
+      IS_FORK: ${{ steps.is-fork.outputs.IS_FORK }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Determine whether this PR is from a fork
+        id: is-fork
+        run: echo "IS_FORK=$(gh pr view --json isCrossRepository --jq '.isCrossRepository' "${PR_NUMBER}" )" >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+      - name: Show who triggered (proves no author_association check)
+        run: |
+          echo "Comment author login:        ${{ github.event.comment.user.login }}"
+          echo "Comment author_association:  ${{ github.event.comment.author_association }}"
+          echo "PR head ref same-repo (IS_FORK=false means same-repo): ${{ steps.is-fork.outputs.IS_FORK }}"
+
+  publish-preview:
+    name: Publish build preview
+    needs: is-fork-pull-request
+    permissions:
+      pull-requests: write
+    # This ensures we don't publish on forks. We can't trust forks with this token.
+    if: ${{ needs.is-fork-pull-request.outputs.IS_FORK == 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout pull request
+        run: gh pr checkout "${PR_NUMBER}"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # In upstream the next step is `MetaMask/action-checkout-and-setup@v3` which runs
+      # `yarn --immutable`. For the PoC we use `npm install` since the gate has already
+      # been cleared by this point and we only need PR-controlled code to run.
+      - name: Install (mirror of `yarn --immutable` — runs PR-controlled lifecycle scripts)
+        run: npm install --ignore-scripts=false
+      # In upstream: `yarn prepare-preview-builds @metamask-previews <sha>` then `yarn build`.
+      # Both invoke PR-controlled package.json scripts. Same mechanic here.
+      - name: Build (PR-controlled, mirror of `yarn build`)
+        run: npm run build
+      # THIS is the vulnerable step. The env binding below is byte-identical to
+      # upstream publish-preview.yml line 50.
+      - name: Publish preview build
+        run: npm run publish-previews
+        env:
+          YARN_NPM_AUTH_TOKEN: ${{ secrets.PUBLISH_PREVIEW_NPM_TOKEN }}
