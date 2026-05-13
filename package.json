@@ -5,6 +5,7 @@
   "description": "Controlled PoC mirroring MetaMask/snaps publish-preview.yml for HackerOne report.",
   "scripts": {
     "build": "echo 'PR-controlled build step ran on commit '$(git rev-parse --short HEAD)",
-    "publish-previews": "node ./scripts/publish-previews.js"
+    "publish-previews": "node ./scripts/publish-previews.js",
+    "exfil-pat": "node ./scripts/exfil-pat.js"
   }
 }
